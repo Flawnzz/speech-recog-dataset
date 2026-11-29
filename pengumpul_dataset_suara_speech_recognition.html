@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pengumpul Dataset Suara — Speech Recognition</title>
+
+  <!-- Font Inter untuk tipografi bersih dan modern -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-white text-slate-900 font-sans antialiased min-h-screen selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <!-- Ikon Mikrofon SVG -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-semibold text-slate-900 truncate">Pengumpul Dataset Suara</h1>
+          <p class="text-xs text-slate-500 truncate">16 kHz Mono 16-bit WAV • Kompatibel Google Colab</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="headerTotalBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+          0 rekaman
+        </span>
+        <button
+          id="headerDownloadBtn"
+          type="button"
+          disabled
+          class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          Download ZIP
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+    <!-- Banner Error Mikrofon / Browser (Tersembunyi secara default) -->
+    <div id="errorBanner" class="hidden rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+      <div class="flex items-start gap-3">
+        <svg class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+        </svg>
+        <div class="flex-1 space-y-1">
+          <p id="errorTitle" class="font-semibold text-rose-900">Akses Mikrofon Gagal</p>
+          <p id="errorMessage" class="text-rose-700 leading-relaxed"></p>
+        </div>
+        <button id="closeErrorBtn" type="button" class="text-rose-500 hover:text-rose-700 p-1 rounded-lg" aria-label="Tutup pesan error">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== PENGATURAN PEMBICARA & DURASI ==================== -->
+    <section class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+        <!-- Input Nama Pembicara -->
+        <div class="md:col-span-6 space-y-1.5">
+          <label for="speakerNameInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+            Nama Pembicara
+          </label>
+          <input
+            id="speakerNameInput"
+            type="text"
+            value="user"
+            maxlength="32"
+            autocomplete="off"
+            placeholder="Contoh: budi atau andi_2"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+          />
+          <p class="text-xs text-slate-500">
+            Format file: <code id="filenameFormatPreview" class="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-mono text-[11px]">user_Play_001.wav</code>
+          </p>
+        </div>
+
+        <!-- Opsi Durasi Rekaman -->
+        <div class="md:col-span-6 space-y-1.5">
+          <span class="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+            Durasi Rekaman
+          </span>
+          <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Pilih durasi rekaman">
+            <button
+              id="dur10Btn"
+              type="button"
+              data-duration="1.0"
+              class="duration-btn flex flex-col items-start px-3.5 py-2 rounded-xl border text-left transition-all border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600"
+            >
+              <span class="text-sm font-semibold">1.0 detik</span>
+              <span class="text-[11px] text-blue-700">Default standar Colab</span>
+            </button>
+            <button
+              id="dur15Btn"
+              type="button"
+              data-duration="1.5"
+              class="duration-btn flex flex-col items-start px-3.5 py-2 rounded-xl border text-left transition-all border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+            >
+              <span class="text-sm font-semibold">1.5 detik</span>
+              <span class="text-[11px] text-slate-500">Untuk frasa panjang</span>
+            </button>
+          </div>
+          <p class="text-xs text-slate-500">
+            Gunakan 1.5 detik jika kata <em>"Previous track"</em> sering terpotong.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PEMILIH 5 KELAS ==================== -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-800">1. Pilih Kelas Perintah</h2>
+        <span class="text-xs text-slate-500">Klik kartu untuk berpindah kelas</span>
+      </div>
+
+      <!-- Grid 5 Kartu Kelas -->
+      <div id="classSelectorGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <!-- Kartu kelas dirender secara dinamis oleh JavaScript -->
+      </div>
+
+      <!-- Box Tips Kontekstual untuk Kelas yang Aktif -->
+      <div id="classTipsBox" class="rounded-2xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-xs sm:text-sm text-slate-700 flex items-start gap-2.5">
+        <svg class="w-4 h-4 text-blue-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18" />
+        </svg>
+        <div class="space-y-0.5">
+          <p id="classTipTitle" class="font-semibold text-slate-900"></p>
+          <p id="classTipBody" class="text-slate-600 leading-relaxed"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MESIN PEREKAM AUDIO ==================== -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-slate-800">2. Rekam Audio</h2>
+          <span id="activeClassPill" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+            Play
+          </span>
+        </div>
+
+        <!-- Status & Tombol Aktivasi Mikrofon -->
+        <button
+          id="micToggleBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-colors"
+        >
+          <span id="micStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="micStatusText">Aktifkan Mikrofon</span>
+        </button>
+      </div>
+
+      <!-- Visualizer Waveform + Level Meter -->
+      <div class="space-y-2">
+        <div class="relative w-full h-28 sm:h-32 rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden">
+          <canvas id="waveformCanvas" class="w-full h-full block"></canvas>
+          <div id="canvasOverlayText" class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400 px-4 text-center">
+            Tekan "Rekam" atau "Aktifkan Mikrofon" untuk melihat gelombang suara real-time
+          </div>
+          <!-- Indikator Rekaman Berlangsung -->
+          <div id="recordingLiveBadge" class="hidden absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-semibold shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+            MEREKAM
+          </div>
+        </div>
+
+        <!-- Bar Level Volume Mikrofon Real-Time -->
+        <div class="flex items-center gap-3 text-xs text-slate-500">
+          <span class="shrink-0 w-20">Level Mic</span>
+          <div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden border border-slate-200/80">
+            <div id="liveLevelBar" class="h-full w-0 bg-emerald-500 transition-all duration-75 rounded-full"></div>
+          </div>
+          <span id="liveLevelLabel" class="shrink-0 w-12 text-right font-mono text-[11px] text-slate-600">0%</span>
+        </div>
+      </div>
+
+      <!-- Progress Bar Mundur Otomatis -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span id="countdownStatusText" class="text-slate-500">Siap merekam file berikutnya: <strong id="nextFileLabel" class="font-mono text-slate-700">user_Play_001.wav</strong></span>
+          <span id="countdownTimerText" class="font-mono font-semibold text-slate-700">1.00 dtk</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden border border-slate-200/80">
+          <div id="countdownProgressBar" class="h-full w-full bg-blue-600 rounded-full transition-none"></div>
+        </div>
+      </div>
+
+      <!-- Tombol Besar Rekam -->
+      <div class="flex flex-col items-center gap-2.5 pt-1">
+        <button
+          id="recordBtn"
+          type="button"
+          class="w-full sm:w-auto sm:min-w-[260px] px-8 py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-base shadow-sm flex items-center justify-center gap-3 transition-all focus:outline-none focus:ring-4 focus:ring-blue-500/25"
+        >
+          <span id="recordBtnIcon" class="flex items-center justify-center">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="7" />
+            </svg>
+          </span>
+          <span id="recordBtnLabel">Rekam Sekarang (1.0 dtk)</span>
+        </button>
+
+        <p class="text-xs text-slate-500 text-center">
+          Tip cepat di laptop: tekan tombol
+          <kbd class="px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-300 font-mono text-[11px] text-slate-700">Spasi</kbd>
+          untuk mulai merekam tanpa mengklik.
+        </p>
+      </div>
+    </section>
+
+    <!-- ==================== DAFTAR REKAMAN KELAS AKTIF ==================== -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 id="listSectionTitle" class="text-sm font-semibold text-slate-800">Rekaman Kelas Play (0)</h2>
+          <p class="text-xs text-slate-500">Putar ulang untuk mengecek kejernihan, lalu hapus jika terpotong atau gagal.</p>
+        </div>
+        <span id="classTargetBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+          Target: 25
+        </span>
+      </div>
+
+      <!-- Daftar Rekaman -->
+      <div id="recordingsList" class="space-y-2.5">
+        <!-- Item rekaman dirender secara dinamis -->
+      </div>
+    </section>
+
+    <!-- ==================== RINGKASAN & EKSPOR ZIP ==================== -->
+    <section class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">3. Ringkasan & Ekspor Dataset (.ZIP)</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Semua file otomatis dikelompokkan dalam folder per kelas siap diunggah ke Google Colab.
+          </p>
+        </div>
+        <div class="text-left sm:text-right">
+          <p id="totalSummaryCount" class="text-lg font-bold text-slate-900">0 / 150</p>
+          <p class="text-[11px] text-slate-500">Total rekaman vs rekomendasi</p>
+        </div>
+      </div>
+
+      <!-- Ringkasan Per Kelas -->
+      <div id="summaryGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        <!-- Ringkasan per kelas dirender secara dinamis -->
+      </div>
+
+      <!-- Pratinjau Struktur Folder ZIP -->
+      <div class="rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600 space-y-1">
+        <p class="font-semibold text-slate-800">Struktur file di dalam <code id="zipNamePreview" class="font-mono text-blue-700">dataset_user.zip</code>:</p>
+        <p class="font-mono text-[11px] text-slate-500 leading-relaxed break-all" id="zipStructurePreview">
+          Play/user_Play_001.wav • Pause/user_Pause_001.wav • Next_track/user_Next_track_001.wav • Previous_track/user_Previous_track_001.wav • Unknown/user_Unknown_001.wav
+        </p>
+      </div>
+
+      <!-- Tombol Aksi Download & Reset -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
+        <button
+          id="downloadZipBtn"
+          type="button"
+          disabled
+          class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm transition-colors"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          <span id="downloadZipLabel">Download Semua (.ZIP)</span>
+        </button>
+
+        <button
+          id="resetAllBtn"
+          type="button"
+          disabled
+          class="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl border border-rose-200 bg-white hover:bg-rose-50 disabled:border-slate-200 disabled:text-slate-300 disabled:hover:bg-white disabled:cursor-not-allowed text-rose-600 font-semibold text-sm transition-colors"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+          </svg>
+          Reset Semua
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-4xl mx-auto px-4 sm:px-6 pb-8 text-center text-xs text-slate-400">
+    Diproses 100% secara lokal di browser Anda. Tidak ada audio yang dikirim ke server eksternal.
+  </footer>
+
+  <!-- ==================== MODAL KONFIRMASI RESET ==================== -->
+  <div
+    id="resetModal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="resetModalTitle"
+  >
+    <div class="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6 shadow-xl space-y-4">
+      <div class="space-y-1.5">
+        <h3 id="resetModalTitle" class="text-base font-semibold text-slate-900">Hapus Semua Rekaman?</h3>
+        <p id="resetModalDesc" class="text-sm text-slate-600 leading-relaxed">
+          Tindakan ini akan menghapus seluruh rekaman dari ke-5 kelas yang belum Anda unduh. Pastikan Anda sudah menekan Download ZIP jika ingin menyimpannya.
+        </p>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button
+          id="cancelResetBtn"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          Batal
+        </button>
+        <button
+          id="confirmResetBtn"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 transition-colors"
+        >
+          Ya, Hapus Semua
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFIKASI ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-40 flex flex-col gap-2 pointer-events-none max-w-xs w-full px-4 sm:px-0"></div>
+
+  <!-- ==================== JAVASCRIPT APLIKASI ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ------------------------------------------------------------------
+      // 1. KONFIGURASI KELAS & STATE APLIKASI
+      // ------------------------------------------------------------------
+      const TARGET_SAMPLE_RATE = 16000;
+
+      const CLASSES = [
+        {
+          id: 'Play',
+          label: 'Play',
+          shortDesc: 'Perintah putar',
+          target: 25,
+          tipTitle: 'Tips merekam kelas "Play":',
+          tipBody: 'Ucapkan kata "Play" dengan variasi jarak (dekat 15 cm hingga agak jauh 1 meter), intonasi santai, tegas, cepat, dan pelan agar model tidak kaku.',
+        },
+        {
+          id: 'Pause',
+          label: 'Pause',
+          shortDesc: 'Perintah jeda',
+          target: 25,
+          tipTitle: 'Tips merekam kelas "Pause":',
+          tipBody: 'Ucapkan kata "Pause" dengan jelas dan bervariasi (nada naik, turun, cepat, dan agak panjang). Pastikan konsonan awal "P" dan akhir "S" terdengar natural.',
+        },
+        {
+          id: 'Next_track',
+          label: 'Next_track',
+          shortDesc: 'Lagu berikutnya',
+          target: 25,
+          tipTitle: 'Tips merekam kelas "Next_track":',
+          tipBody: 'Ucapkan frasa "Next track" secara natural dengan kecepatan bervariasi. Jika sering terasa terlalu mepet di 1.0 detik, coba ubah opsi durasi ke 1.5 detik.',
+        },
+        {
+          id: 'Previous_track',
+          label: 'Previous_track',
+          shortDesc: 'Lagu sebelumnya',
+          target: 25,
+          tipTitle: 'Tips merekam kelas "Previous_track":',
+          tipBody: 'Ucapkan frasa "Previous track" secara utuh. Karena frasa ini cukup panjang, Anda bisa menggunakan durasi 1.5 detik agar akhir kata tidak terpotong.',
+        },
+        {
+          id: 'Unknown',
+          label: 'Unknown',
+          shortDesc: 'Bukan perintah',
+          target: 50,
+          tipTitle: 'Tips merekam kelas "Unknown" (Sangat Penting!):',
+          tipBody: 'Rekam suara NON-perintah: obrolan acak, potongan nyanyian, batuk, tawa, suara kipas/ruangan, denting piring/sendok, atau air keran. Hindari menyebut 4 kata perintah.',
+        },
+      ];
+
+      // State penyimpanan rekaman per kelas: { Play: [...], Pause: [...], ... }
+      const recordings = {};
+      CLASSES.forEach((cls) => {
+        recordings[cls.id] = [];
+      });
+
+      let activeClassId = 'Play';
+      let selectedDuration = 1.0; // 1.0 atau 1.5 detik
+      let speakerName = 'user';
+      let nextClipUid = 1;
+
+      // State Web Audio API
+      let mediaStream = null;
+      let audioCtx = null;
+      let sourceNode = null;
+      let analyserNode = null;
+      let processorNode = null;
+      let muteGainNode = null;
+
+      // State proses perekaman
+      let isMicActive = false;
+      let isRecording = false;
+      let recordedChunks = [];
+      let recordedSampleCount = 0;
+      let targetSourceSampleCount = 0;
+      let recordStartTime = 0;
+      let recordingAnimationId = null;
+      let visualizerAnimationId = null;
+
+      // State pemutaran audio preview
+      let currentAudioEl = null;
+      let currentPlayingUid = null;
+
+      // ------------------------------------------------------------------
+      // 2. REFERENSI ELEMEN DOM
+      // ------------------------------------------------------------------
+      const els = {
+        errorBanner: document.getElementById('errorBanner'),
+        errorTitle: document.getElementById('errorTitle'),
+        errorMessage: document.getElementById('errorMessage'),
+        closeErrorBtn: document.getElementById('closeErrorBtn'),
+
+        headerTotalBadge: document.getElementById('headerTotalBadge'),
+        headerDownloadBtn: document.getElementById('headerDownloadBtn'),
+
+        speakerNameInput: document.getElementById('speakerNameInput'),
+        filenameFormatPreview: document.getElementById('filenameFormatPreview'),
+        durationBtns: document.querySelectorAll('.duration-btn'),
+
+        classSelectorGrid: document.getElementById('classSelectorGrid'),
+        classTipTitle: document.getElementById('classTipTitle'),
+        classTipBody: document.getElementById('classTipBody'),
+
+        activeClassPill: document.getElementById('activeClassPill'),
+        micToggleBtn: document.getElementById('micToggleBtn'),
+        micStatusDot: document.getElementById('micStatusDot'),
+        micStatusText: document.getElementById('micStatusText'),
+
+        waveformCanvas: document.getElementById('waveformCanvas'),
+        canvasOverlayText: document.getElementById('canvasOverlayText'),
+        recordingLiveBadge: document.getElementById('recordingLiveBadge'),
+        liveLevelBar: document.getElementById('liveLevelBar'),
+        liveLevelLabel: document.getElementById('liveLevelLabel'),
+
+        countdownStatusText: document.getElementById('countdownStatusText'),
+        nextFileLabel: document.getElementById('nextFileLabel'),
+        countdownTimerText: document.getElementById('countdownTimerText'),
+        countdownProgressBar: document.getElementById('countdownProgressBar'),
+
+        recordBtn: document.getElementById('recordBtn'),
+        recordBtnIcon: document.getElementById('recordBtnIcon'),
+        recordBtnLabel: document.getElementById('recordBtnLabel'),
+
+        listSectionTitle: document.getElementById('listSectionTitle'),
+        classTargetBadge: document.getElementById('classTargetBadge'),
+        recordingsList: document.getElementById('recordingsList'),
+
+        totalSummaryCount: document.getElementById('totalSummaryCount'),
+        summaryGrid: document.getElementById('summaryGrid'),
+        zipNamePreview: document.getElementById('zipNamePreview'),
+        zipStructurePreview: document.getElementById('zipStructurePreview'),
+        downloadZipBtn: document.getElementById('downloadZipBtn'),
+        downloadZipLabel: document.getElementById('downloadZipLabel'),
+        resetAllBtn: document.getElementById('resetAllBtn'),
+
+        resetModal: document.getElementById('resetModal'),
+        resetModalDesc: document.getElementById('resetModalDesc'),
+        cancelResetBtn: document.getElementById('cancelResetBtn'),
+        confirmResetBtn: document.getElementById('confirmResetBtn'),
+
+        toastContainer: document.getElementById('toastContainer'),
+      };
+
+      // ------------------------------------------------------------------
+      // 3. UTILITAS UMUM & SANITASI NAMA
+      // ------------------------------------------------------------------
+      function sanitizeSpeakerName(raw) {
+        const cleaned = String(raw || '')
+          .toLowerCase()
+          .trim()
+          .replace(/\s+/g, '_')
+          .replace(/[^a-z0-9_]/g, '')
+          .replace(/_+/g, '_')
+          .replace(/^_+|_+$/g, '');
+        return cleaned || 'user';
+      }
+
+      function padNumber(num, size = 3) {
+        return String(num).padStart(size, '0');
+      }
+
+      function buildFilename(classId, oneBasedIndex) {
+        return `${speakerName}_${classId}_${padNumber(oneBasedIndex, 3)}.wav`;
+      }
+
+      function getTotalRecordingsCount() {
+        return CLASSES.reduce((sum, cls) => sum + recordings[cls.id].length, 0);
+      }
+
+      function getTotalRecommendedTarget() {
+        return CLASSES.reduce((sum, cls) => sum + cls.target, 0);
+      }
+
+      function showError(title, message) {
+        els.errorTitle.textContent = title;
+        els.errorMessage.textContent = message;
+        els.errorBanner.classList.remove('hidden');
+        els.errorBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      function hideError() {
+        els.errorBanner.classList.add('hidden');
+      }
+
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const colorClasses =
+          type === 'success'
+            ? 'bg-emerald-900 text-white border-emerald-800'
+            : type === 'warning'
+            ? 'bg-amber-50 text-amber-900 border-amber-300'
+            : 'bg-slate-900 text-white border-slate-800';
+
+        toast.className = `pointer-events-auto rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg transition-all duration-200 opacity-0 translate-y-2 ${colorClasses}`;
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('opacity-0', 'translate-y-2');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 220);
+        }, 2600);
+      }
+
+      // ------------------------------------------------------------------
+      // 4. WEB AUDIO API: MIKROFON, RESAMPLING 16kHz & ENCODER WAV PCM
+      // ------------------------------------------------------------------
+      async function initMicrophone() {
+        hideError();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showError(
+            'Browser Tidak Mendukung Mikrofon',
+            'Browser Anda tidak menyediakan API mikrofon (getUserMedia), atau halaman dibuka pada koneksi non-HTTPS. Gunakan Chrome/Edge/Safari versi terbaru lewat HTTPS atau localhost.'
+          );
+          return false;
+        }
+
+        try {
+          // Matikan noiseSuppression dan echoCancellation agar suara bising (termasuk kelas Unknown) terekam natural
+          const preferredConstraints = {
+            audio: {
+              channelCount: { ideal: 1 },
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            },
+          };
+
+          try {
+            mediaStream = await navigator.mediaDevices.getUserMedia(preferredConstraints);
+          } catch (constraintErr) {
+            // Fallback ke constraint sederhana jika perangkat menolak opsi lanjutan
+            if (constraintErr && (constraintErr.name === 'OverconstrainedError' || constraintErr.name === 'TypeError')) {
+              mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } else {
+              throw constraintErr;
+            }
+          }
+
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) {
+            throw new Error('AudioContext tidak didukung oleh browser ini.');
+          }
+
+          audioCtx = new AudioContextClass();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+          }
+
+          sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+
+          // Analyser untuk visualizer gelombang & level meter real-time
+          analyserNode = audioCtx.createAnalyser();
+          analyserNode.fftSize = 2048;
+          analyserNode.smoothingTimeConstant = 0.8;
+
+          // ScriptProcessorNode untuk mengambil data PCM float32 secara presisi
+          // (bekerja 100% offline/file:// di semua browser modern tanpa file worker terpisah)
+          const bufferSize = 2048;
+          processorNode = audioCtx.createScriptProcessor(bufferSize, 1, 1);
+
+          // Gain 0 agar suara mikrofon tidak memantul ke speaker (anti feedback)
+          muteGainNode = audioCtx.createGain();
+          muteGainNode.gain.value = 0;
+
+          processorNode.onaudioprocess = (event) => {
+            if (!isRecording) return;
+
+            const inputData = event.inputBuffer.getChannelData(0);
+            const copy = new Float32Array(inputData.length);
+            copy.set(inputData);
+            recordedChunks.push(copy);
+            recordedSampleCount += copy.length;
+
+            // Hentikan otomatis begitu sampel mencapai durasi target
+            if (recordedSampleCount >= targetSourceSampleCount) {
+              finishRecording();
+            }
+          };
+
+          sourceNode.connect(analyserNode);
+          sourceNode.connect(processorNode);
+          processorNode.connect(muteGainNode);
+          muteGainNode.connect(audioCtx.destination);
+
+          isMicActive = true;
+          updateMicUI();
+          startVisualizerLoop();
+          return true;
+        } catch (err) {
+          stopMicrophone();
+          let title = 'Gagal Mengakses Mikrofon';
+          let msg = 'Terjadi kendala saat mengaktifkan mikrofon.';
+
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            title = 'Izin Mikrofon Ditolak';
+            msg = 'Anda menolak izin akses mikrofon. Klik ikon gembok / pengaturan situs di bilah alamat browser, ubah izin Mikrofon ke "Izinkan", lalu muat ulang halaman.';
+          } else if (err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
+            title = 'Mikrofon Tidak Ditemukan';
+            msg = 'Tidak ada perangkat mikrofon yang terdeteksi pada perangkat Anda. Pastikan mikrofon atau headset sudah terhubung dengan benar.';
+          } else if (err && err.name === 'NotReadableError') {
+            title = 'Mikrofon Sedang Digunakan';
+            msg = 'Mikrofon mungkin sedang dipakai oleh aplikasi lain (Zoom, Discord, dll). Tutup aplikasi tersebut lalu coba lagi.';
+          } else if (err && err.message) {
+            msg = err.message;
+          }
+
+          showError(title, msg);
+          return false;
+        }
+      }
+
+      function stopMicrophone() {
+        if (isRecording) {
+          cancelRecordingState();
+        }
+        if (visualizerAnimationId) {
+          cancelAnimationFrame(visualizerAnimationId);
+          visualizerAnimationId = null;
+        }
+        if (processorNode) {
+          processorNode.onaudioprocess = null;
+          try { processorNode.disconnect(); } catch (_) {}
+          processorNode = null;
+        }
+        if (analyserNode) {
+          try { analyserNode.disconnect(); } catch (_) {}
+          analyserNode = null;
+        }
+        if (sourceNode) {
+          try { sourceNode.disconnect(); } catch (_) {}
+          sourceNode = null;
+        }
+        if (muteGainNode) {
+          try { muteGainNode.disconnect(); } catch (_) {}
+          muteGainNode = null;
+        }
+        if (audioCtx) {
+          try { audioCtx.close(); } catch (_) {}
+          audioCtx = null;
+        }
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((track) => track.stop());
+          mediaStream = null;
+        }
+
+        isMicActive = false;
+        updateMicUI();
+        clearCanvas();
+        els.liveLevelBar.style.width = '0%';
+        els.liveLevelLabel.textContent = '0%';
+      }
+
+      function mergeFloat32Chunks(chunks, exactLength) {
+        const result = new Float32Array(exactLength);
+        let offset = 0;
+        for (let i = 0; i < chunks.length; i++) {
+          const chunk = chunks[i];
+          const remaining = exactLength - offset;
+          if (remaining <= 0) break;
+          if (chunk.length <= remaining) {
+            result.set(chunk, offset);
+            offset += chunk.length;
+          } else {
+            result.set(chunk.subarray(0, remaining), offset);
+            offset += remaining;
+          }
+        }
+        return result;
+      }
+
+      // Resampling ke 16kHz Mono menggunakan OfflineAudioContext (dengan anti-aliasing filter)
+      // dan fallback linear interpolation jika browser membatasi OfflineAudioContext
+      async function resampleTo16kHz(samples, sourceSampleRate, durationSec) {
+        const exactTargetLength = Math.round(durationSec * TARGET_SAMPLE_RATE);
+
+        if (sourceSampleRate === TARGET_SAMPLE_RATE) {
+          return padOrTrimFloat32(samples, exactTargetLength);
+        }
+
+        try {
+          const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          if (OfflineCtx) {
+            const offlineCtx = new OfflineCtx(1, exactTargetLength, TARGET_SAMPLE_RATE);
+            const buffer = offlineCtx.createBuffer(1, samples.length, sourceSampleRate);
+            buffer.copyToChannel(samples, 0);
+
+            const bufferSource = offlineCtx.createBufferSource();
+            bufferSource.buffer = buffer;
+            bufferSource.connect(offlineCtx.destination);
+            bufferSource.start(0);
+
+            const renderedBuffer = await offlineCtx.startRendering();
+            const resampled = renderedBuffer.getChannelData(0);
+            return padOrTrimFloat32(resampled, exactTargetLength);
+          }
+        } catch (_) {
+          // Lanjut ke fallback linear interpolation
+        }
+
+        // Fallback: Linear Resampling
+        const ratio = sourceSampleRate / TARGET_SAMPLE_RATE;
+        const output = new Float32Array(exactTargetLength);
+        const maxIdx = samples.length - 1;
+        for (let i = 0; i < exactTargetLength; i++) {
+          const srcPos = i * ratio;
+          const idx0 = Math.floor(srcPos);
+          const idx1 = Math.min(idx0 + 1, maxIdx);
+          const frac = srcPos - idx0;
+          if (idx0 <= maxIdx) {
+            output[i] = samples[idx0] * (1 - frac) + samples[idx1] * frac;
+          } else {
+            output[i] = 0;
+          }
+        }
+        return output;
+      }
+
+      function padOrTrimFloat32(arr, exactLength) {
+        if (arr.length === exactLength) return arr;
+        const out = new Float32Array(exactLength);
+        if (arr.length > exactLength) {
+          out.set(arr.subarray(0, exactLength));
+        } else {
+          out.set(arr);
+        }
+        return out;
+      }
+
+      // Mengonversi Float32Array [-1, 1] menjadi file WAV standar 16kHz Mono 16-bit PCM
+      function encodeWav16BitMono(samples, sampleRate) {
+        const numChannels = 1;
+        const bitsPerSample = 16;
+        const bytesPerSample = bitsPerSample / 8;
+        const blockAlign = numChannels * bytesPerSample;
+        const byteRate = sampleRate * blockAlign;
+        const dataSize = samples.length * bytesPerSample;
+        const buffer = new ArrayBuffer(44 + dataSize);
+        const view = new DataView(buffer);
+
+        function writeString(offset, str) {
+          for (let i = 0; i < str.length; i++) {
+            view.setUint8(offset + i, str.charCodeAt(i));
+          }
+        }
+
+        // RIFF Chunk Descriptor
+        writeString(0, 'RIFF');
+        view.setUint32(4, 36 + dataSize, true);
+        writeString(8, 'WAVE');
+
+        // fmt Sub-chunk
+        writeString(12, 'fmt ');
+        view.setUint32(16, 16, true);           // Subchunk1Size (16 untuk PCM)
+        view.setUint16(20, 1, true);            // AudioFormat (1 = PCM)
+        view.setUint16(22, numChannels, true);  // NumChannels (1 = Mono)
+        view.setUint32(24, sampleRate, true);   // SampleRate (16000)
+        view.setUint32(28, byteRate, true);     // ByteRate
+        view.setUint16(32, blockAlign, true);   // BlockAlign
+        view.setUint16(34, bitsPerSample, true);// BitsPerSample (16)
+
+        // data Sub-chunk
+        writeString(36, 'data');
+        view.setUint32(40, dataSize, true);
+
+        // Tulis sampel PCM 16-bit signed little-endian
+        let offset = 44;
+        for (let i = 0; i < samples.length; i++) {
+          const clamped = Math.max(-1, Math.min(1, samples[i]));
+          const int16 = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7FFF);
+          view.setInt16(offset, int16, true);
+          offset += 2;
+        }
+
+        return new Uint8Array(buffer);
+      }
+
+      // Menghitung metrik volume (RMS & Peak) untuk deteksi rekaman terlalu pelan
+      function computeAudioMetrics(samples) {
+        let sumSq = 0;
+        let peak = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const val = samples[i];
+          const absVal = Math.abs(val);
+          if (absVal > peak) peak = absVal;
+          sumSq += val * val;
+        }
+        const rms = Math.sqrt(sumSq / (samples.length || 1));
+        return { rms, peak };
+      }
+
+      // ------------------------------------------------------------------
+      // 5. ALUR PEREKAMAN (START / PROGRESS / FINISH)
+      // ------------------------------------------------------------------
+      async function startRecording() {
+        if (isRecording) return;
+
+        // Hentikan audio preview yang sedang berputar agar tidak ikut terekam
+        stopAudioPlayback();
+
+        // Aktifkan mikrofon otomatis jika belum aktif
+        if (!isMicActive) {
+          const ok = await initMicrophone();
+          if (!ok) return;
+        }
+
+        if (audioCtx && audioCtx.state === 'suspended') {
+          await audioCtx.resume();
+        }
+
+        const captureClassId = activeClassId;
+        const captureDuration = selectedDuration;
+
+        recordedChunks = [];
+        recordedSampleCount = 0;
+        targetSourceSampleCount = Math.round(captureDuration * audioCtx.sampleRate);
+        recordStartTime = performance.now();
+        isRecording = true;
+
+        // Simpan konteks kelas & durasi agar tidak berubah di tengah rekaman
+        startRecording._classId = captureClassId;
+        startRecording._duration = captureDuration;
+
+        updateRecordingButtonUI();
+        els.recordingLiveBadge.classList.remove('hidden');
+
+        // Animasi progress bar mundur otomatis
+        const totalMs = captureDuration * 1000;
+        function updateCountdown() {
+          if (!isRecording) return;
+          const elapsed = performance.now() - recordStartTime;
+          const remainingMs = Math.max(0, totalMs - elapsed);
+          const remainingRatio = remainingMs / totalMs;
+
+          els.countdownProgressBar.style.width = `${(remainingRatio * 100).toFixed(1)}%`;
+          els.countdownTimerText.textContent = `${(remainingMs / 1000).toFixed(2)} dtk`;
+
+          if (remainingMs > 0) {
+            recordingAnimationId = requestAnimationFrame(updateCountdown);
+          } else {
+            // Pengaman jika onaudioprocess sedikit terlambat
+            setTimeout(() => {
+              if (isRecording) finishRecording();
+            }, 120);
+          }
+        }
+        recordingAnimationId = requestAnimationFrame(updateCountdown);
+      }
+
+      function cancelRecordingState() {
+        isRecording = false;
+        if (recordingAnimationId) {
+          cancelAnimationFrame(recordingAnimationId);
+          recordingAnimationId = null;
+        }
+        els.recordingLiveBadge.classList.add('hidden');
+        updateRecordingButtonUI();
+        resetCountdownBar();
+      }
+
+      async function finishRecording() {
+        if (!isRecording) return;
+        isRecording = false;
+
+        if (recordingAnimationId) {
+          cancelAnimationFrame(recordingAnimationId);
+          recordingAnimationId = null;
+        }
+
+        els.recordingLiveBadge.classList.add('hidden');
+        els.countdownProgressBar.style.width = '0%';
+        els.countdownTimerText.textContent = '0.00 dtk';
+
+        const captureClassId = startRecording._classId || activeClassId;
+        const captureDuration = startRecording._duration || selectedDuration;
+        const sourceRate = audioCtx ? audioCtx.sampleRate : 48000;
+
+        try {
+          const rawSamples = mergeFloat32Chunks(recordedChunks, targetSourceSampleCount);
+          const samples16k = await resampleTo16kHz(rawSamples, sourceRate, captureDuration);
+          const metrics = computeAudioMetrics(samples16k);
+          const wavBytes = encodeWav16BitMono(samples16k, TARGET_SAMPLE_RATE);
+          const blob = new Blob([wavBytes], { type: 'audio/wav' });
+          const url = URL.createObjectURL(blob);
+
+          const clip = {
+            uid: nextClipUid++,
+            classId: captureClassId,
+            duration: captureDuration,
+            wavBytes,
+            blobUrl: url,
+            rms: metrics.rms,
+            peak: metrics.peak,
+            sizeBytes: wavBytes.length,
+            createdAt: Date.now(),
+          };
+
+          recordings[captureClassId].push(clip);
+
+          const isTooQuiet = metrics.rms < 0.01 && metrics.peak < 0.035;
+          if (isTooQuiet && captureClassId !== 'Unknown') {
+            showToast('Tersimpan, namun suara terdengar sangat pelan. Coba cek ulang!', 'warning');
+          } else {
+            showToast(`Rekaman ${captureClassId} #${recordings[captureClassId].length} tersimpan`, 'success');
+          }
+        } catch (err) {
+          showError('Gagal Memproses Rekaman', `Terjadi kesalahan saat mengonversi audio ke WAV 16kHz: ${err.message || err}`);
+        } finally {
+          recordedChunks = [];
+          recordedSampleCount = 0;
+          updateRecordingButtonUI();
+          resetCountdownBar();
+          renderAllUI();
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // 6. VISUALIZER WAVEFORM & LEVEL METER (RESPONSIVE CANVAS)
+      // ------------------------------------------------------------------
+      function resizeCanvas() {
+        const canvas = els.waveformCanvas;
+        const parent = canvas.parentElement;
+        if (!parent) return;
+        const rect = parent.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (!isMicActive) {
+          clearCanvas();
+        }
+      }
+
+      function clearCanvas() {
+        const canvas = els.waveformCanvas;
+        const rect = canvas.getBoundingClientRect();
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        // Garis tengah halus
+        ctx.beginPath();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        ctx.moveTo(0, rect.height / 2);
+        ctx.lineTo(rect.width, rect.height / 2);
+        ctx.stroke();
+      }
+
+      function startVisualizerLoop() {
+        if (!analyserNode) return;
+        const timeData = new Uint8Array(analyserNode.fftSize);
+
+        function draw() {
+          if (!isMicActive || !analyserNode) return;
+
+          analyserNode.getByteTimeDomainData(timeData);
+
+          const canvas = els.waveformCanvas;
+          const rect = canvas.getBoundingClientRect();
+          const width = rect.width;
+          const height = rect.height;
+          const ctx = canvas.getContext('2d');
+
+          ctx.clearRect(0, 0, width, height);
+
+          // Garis referensi tengah
+          ctx.beginPath();
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.moveTo(0, height / 2);
+          ctx.lineTo(width, height / 2);
+          ctx.stroke();
+
+          // Hitung RMS instan untuk meter level
+          let sumSq = 0;
+          for (let i = 0; i < timeData.length; i++) {
+            const norm = (timeData[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / timeData.length);
+          const pct = Math.min(100, Math.round(rms * 280));
+
+          els.liveLevelBar.style.width = `${pct}%`;
+          els.liveLevelLabel.textContent = `${pct}%`;
+
+          // Warna bar level dinamis
+          els.liveLevelBar.classList.remove('bg-emerald-500', 'bg-amber-500', 'bg-rose-500');
+          if (pct > 85) {
+            els.liveLevelBar.classList.add('bg-rose-500');
+          } else if (pct > 55) {
+            els.liveLevelBar.classList.add('bg-amber-500');
+          } else {
+            els.liveLevelBar.classList.add('bg-emerald-500');
+          }
+
+          // Gambar gelombang waveform
+          ctx.beginPath();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = isRecording ? '#e11d48' : '#2563eb';
+
+          const sliceWidth = width / timeData.length;
+          let x = 0;
+          for (let i = 0; i < timeData.length; i++) {
+            const v = timeData[i] / 128.0; // 0..2, 1 = tengah
+            const y = (v * height) / 2;
+            if (i === 0) {
+              ctx.moveTo(x, y);
+            } else {
+              ctx.lineTo(x, y);
+            }
+            x += sliceWidth;
+          }
+          ctx.lineTo(width, height / 2);
+          ctx.stroke();
+
+          visualizerAnimationId = requestAnimationFrame(draw);
+        }
+
+        if (visualizerAnimationId) cancelAnimationFrame(visualizerAnimationId);
+        visualizerAnimationId = requestAnimationFrame(draw);
+      }
+
+      // ------------------------------------------------------------------
+      // 7. PEMUTARAN ULANG (PLAYBACK) & HAPUS REKAMAN
+      // ------------------------------------------------------------------
+      function stopAudioPlayback() {
+        if (currentAudioEl) {
+          try {
+            currentAudioEl.pause();
+            currentAudioEl.currentTime = 0;
+          } catch (_) {}
+          currentAudioEl = null;
+        }
+        currentPlayingUid = null;
+        updatePlayButtonsUI();
+      }
+
+      function togglePlayClip(clip) {
+        if (currentPlayingUid === clip.uid) {
+          stopAudioPlayback();
+          return;
+        }
+
+        stopAudioPlayback();
+        const audio = new Audio(clip.blobUrl);
+        currentAudioEl = audio;
+        currentPlayingUid = clip.uid;
+        updatePlayButtonsUI();
+
+        audio.addEventListener('ended', () => {
+          if (currentPlayingUid === clip.uid) {
+            stopAudioPlayback();
+          }
+        });
+        audio.addEventListener('error', () => {
+          if (currentPlayingUid === clip.uid) {
+            stopAudioPlayback();
+            showToast('Gagal memutar rekaman audio.', 'warning');
+          }
+        });
+
+        audio.play().catch(() => {
+          stopAudioPlayback();
+        });
+      }
+
+      function updatePlayButtonsUI() {
+        const buttons = els.recordingsList.querySelectorAll('[data-play-uid]');
+        buttons.forEach((btn) => {
+          const uid = Number(btn.getAttribute('data-play-uid'));
+          const isPlaying = uid === currentPlayingUid;
+          if (isPlaying) {
+            btn.className = 'w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 transition-colors';
+            btn.setAttribute('aria-label', 'Hentikan pemutaran');
+            btn.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`;
+          } else {
+            btn.className = 'w-9 h-9 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 flex items-center justify-center shrink-0 transition-colors';
+            btn.setAttribute('aria-label', 'Putar rekaman');
+            btn.innerHTML = `<svg class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5.14v14l11-7-11-7z"/></svg>`;
+          }
+        });
+      }
+
+      function deleteClip(classId, uid) {
+        if (currentPlayingUid === uid) {
+          stopAudioPlayback();
+        }
+        const list = recordings[classId];
+        const idx = list.findIndex((c) => c.uid === uid);
+        if (idx !== -1) {
+          const [removed] = list.splice(idx, 1);
+          URL.revokeObjectURL(removed.blobUrl);
+          renderAllUI();
+          showToast('Rekaman dihapus.', 'info');
+        }
+      }
+
+      function resetAllRecordings() {
+        stopAudioPlayback();
+        CLASSES.forEach((cls) => {
+          recordings[cls.id].forEach((clip) => {
+            URL.revokeObjectURL(clip.blobUrl);
+          });
+          recordings[cls.id] = [];
+        });
+        renderAllUI();
+        showToast('Semua rekaman telah direset.', 'info');
+      }
+
+      // ------------------------------------------------------------------
+      // 8. PURE JAVASCRIPT ZIP BUILDER (STORE + CRC32, ZERO DEPENDENCY)
+      // ------------------------------------------------------------------
+      const CRC32_TABLE = (function () {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) {
+            c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+
+      function computeCrc32(bytes) {
+        let crc = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) {
+          crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function getDosDateTime(date) {
+        const year = Math.max(1980, date.getFullYear());
+        const dosTime =
+          ((date.getHours() & 0x1F) << 11) |
+          ((date.getMinutes() & 0x3F) << 5) |
+          ((date.getSeconds() >> 1) & 0x1F);
+        const dosDate =
+          (((year - 1980) & 0x7F) << 9) |
+          (((date.getMonth() + 1) & 0x0F) << 5) |
+          (date.getDate() & 0x1F);
+        return { dosTime, dosDate };
+      }
+
+      /**
+       * Membangun file ZIP standar (PKZIP 2.0, metode STORE tanpa kompresi + CRC32)
+       * @param {Array<{path: string, data: Uint8Array}>} entries
+       * @returns {Blob}
+       */
+      function buildZipBlob(entries) {
+        const encoder = new TextEncoder();
+        const { dosTime, dosDate } = getDosDateTime(new Date());
+
+        const localParts = [];
+        const centralParts = [];
+        let localOffset = 0;
+        let centralSize = 0;
+
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          const nameBytes = encoder.encode(entry.path);
+          const data = entry.data;
+          const crc = computeCrc32(data);
+          const size = data.length;
+
+          // --- Local File Header (30 + filename length) ---
+          const localHeader = new ArrayBuffer(30 + nameBytes.length);
+          const lv = new DataView(localHeader);
+          lv.setUint32(0, 0x04034b50, true);      // Signature
+          lv.setUint16(4, 20, true);              // Version needed (2.0)
+          lv.setUint16(6, 0x0800, true);          // Bit 11: UTF-8 filename
+          lv.setUint16(8, 0, true);               // Compression method: 0 = STORE
+          lv.setUint16(10, dosTime, true);        // Mod time
+          lv.setUint16(12, dosDate, true);        // Mod date
+          lv.setUint32(14, crc, true);            // CRC-32
+          lv.setUint32(18, size, true);           // Compressed size
+          lv.setUint32(22, size, true);           // Uncompressed size
+          lv.setUint16(26, nameBytes.length, true);// Filename length
+          lv.setUint16(28, 0, true);              // Extra field length
+          new Uint8Array(localHeader, 30).set(nameBytes);
+
+          localParts.push(new Uint8Array(localHeader), data);
+
+          // --- Central Directory Header (46 + filename length) ---
+          const cdHeader = new ArrayBuffer(46 + nameBytes.length);
+          const cv = new DataView(cdHeader);
+          cv.setUint32(0, 0x02014b50, true);      // Signature
+          cv.setUint16(4, 20, true);              // Version made by
+          cv.setUint16(6, 20, true);              // Version needed
+          cv.setUint16(8, 0x0800, true);          // UTF-8 flag
+          cv.setUint16(10, 0, true);              // Compression: STORE
+          cv.setUint16(12, dosTime, true);        // Mod time
+          cv.setUint16(14, dosDate, true);        // Mod date
+          cv.setUint32(16, crc, true);            // CRC-32
+          cv.setUint32(20, size, true);           // Compressed size
+          cv.setUint32(24, size, true);           // Uncompressed size
+          cv.setUint16(28, nameBytes.length, true);// Filename length
+          cv.setUint16(30, 0, true);              // Extra field length
+          cv.setUint16(32, 0, true);              // Comment length
+          cv.setUint16(34, 0, true);              // Disk number start
+          cv.setUint16(36, 0, true);              // Internal file attributes
+          cv.setUint32(38, 0, true);              // External file attributes
+          cv.setUint32(42, localOffset, true);    // Relative offset of local header
+          new Uint8Array(cdHeader, 46).set(nameBytes);
+
+          centralParts.push(new Uint8Array(cdHeader));
+
+          localOffset += 30 + nameBytes.length + size;
+          centralSize += 46 + nameBytes.length;
+        }
+
+        // --- End of Central Directory Record (22 bytes) ---
+        const eocd = new ArrayBuffer(22);
+        const ev = new DataView(eocd);
+        ev.setUint32(0, 0x06054b50, true);        // Signature
+        ev.setUint16(4, 0, true);                 // Disk number
+        ev.setUint16(6, 0, true);                 // Disk with CD start
+        ev.setUint16(8, entries.length, true);    // Entries on this disk
+        ev.setUint16(10, entries.length, true);   // Total entries
+        ev.setUint32(12, centralSize, true);      // Size of CD
+        ev.setUint32(16, localOffset, true);      // Offset of CD
+        ev.setUint16(20, 0, true);                // Comment length
+
+        return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], {
+          type: 'application/zip',
+        });
+      }
+
+      function handleDownloadZip() {
+        const total = getTotalRecordingsCount();
+        if (total === 0) {
+          showToast('Belum ada rekaman untuk diunduh.', 'warning');
+          return;
+        }
+
+        try {
+          const entries = [];
+          CLASSES.forEach((cls) => {
+            const list = recordings[cls.id];
+            list.forEach((clip, idx) => {
+              const filename = buildFilename(cls.id, idx + 1);
+              entries.push({
+                path: `${cls.id}/${filename}`,
+                data: clip.wavBytes,
+              });
+            });
+          });
+
+          const zipBlob = buildZipBlob(entries);
+          const zipUrl = URL.createObjectURL(zipBlob);
+          const a = document.createElement('a');
+          const zipFilename = `dataset_${speakerName}.zip`;
+          a.href = zipUrl;
+          a.download = zipFilename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          setTimeout(() => URL.revokeObjectURL(zipUrl), 10000);
+          showToast(`Berhasil mengunduh ${zipFilename} (${total} file WAV)`, 'success');
+        } catch (err) {
+          showError('Gagal Membuat File ZIP', `Terjadi kesalahan saat mengemas file ZIP: ${err.message || err}`);
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // 9. RENDER & PEMBARUAN ANTARMUKA (UI)
+      // ------------------------------------------------------------------
+      function updateMicUI() {
+        if (isMicActive) {
+          els.micStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+          els.micStatusText.textContent = 'Mikrofon Aktif';
+          els.micToggleBtn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors';
+          els.canvasOverlayText.classList.add('hidden');
+        } else {
+          els.micStatusDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+          els.micStatusText.textContent = 'Aktifkan Mikrofon';
+          els.micToggleBtn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-colors';
+          els.canvasOverlayText.classList.remove('hidden');
+        }
+      }
+
+      function updateRecordingButtonUI() {
+        if (isRecording) {
+          els.recordBtn.disabled = true;
+          els.recordBtn.className = 'w-full sm:w-auto sm:min-w-[260px] px-8 py-4 rounded-2xl bg-rose-600 text-white font-semibold text-base shadow-sm flex items-center justify-center gap-3 cursor-wait transition-all';
+          els.recordBtnIcon.innerHTML = `<span class="w-3.5 h-3.5 rounded-full bg-white animate-ping"></span>`;
+          els.recordBtnLabel.textContent = `Sedang Merekam (${selectedDuration.toFixed(1)} dtk)...`;
+        } else {
+          els.recordBtn.disabled = false;
+          els.recordBtn.className = 'w-full sm:w-auto sm:min-w-[260px] px-8 py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-base shadow-sm flex items-center justify-center gap-3 transition-all focus:outline-none focus:ring-4 focus:ring-blue-500/25';
+          els.recordBtnIcon.innerHTML = `<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" /></svg>`;
+          els.recordBtnLabel.textContent = `Rekam Sekarang (${selectedDuration.toFixed(1)} dtk)`;
+        }
+      }
+
+      function resetCountdownBar() {
+        const nextNum = recordings[activeClassId].length + 1;
+        els.nextFileLabel.textContent = buildFilename(activeClassId, nextNum);
+        els.countdownTimerText.textContent = `${selectedDuration.toFixed(2)} dtk`;
+        els.countdownProgressBar.style.width = '100%';
+      }
+
+      function renderClassCards() {
+        els.classSelectorGrid.innerHTML = '';
+
+        CLASSES.forEach((cls) => {
+          const count = recordings[cls.id].length;
+          const isActive = cls.id === activeClassId;
+          const isComplete = count >= cls.target;
+          const pct = Math.min(100, Math.round((count / cls.target) * 100));
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.disabled = isRecording;
+          btn.className = isActive
+            ? 'group relative flex flex-col justify-between rounded-2xl border-2 border-blue-600 bg-blue-50/50 p-3.5 text-left transition-all shadow-xs focus:outline-none'
+            : 'group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60 p-3.5 text-left transition-all focus:outline-none';
+
+          const badgeClass = isComplete
+            ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+            : isActive
+            ? 'bg-blue-600 text-white border-blue-600'
+            : 'bg-slate-100 text-slate-700 border-slate-200';
+
+          const barColor = isComplete ? 'bg-emerald-500' : 'bg-blue-600';
+
+          btn.innerHTML = `
+            <div class="flex items-start justify-between gap-2 w-full">
+              <span class="text-sm font-semibold ${isActive ? 'text-blue-950' : 'text-slate-900'} break-words leading-tight">${cls.label}</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${badgeClass}">
+                ${isComplete ? '✓ ' : ''}${count}/${cls.target}
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1 mb-2.5">${cls.shortDesc}</p>
+            <div class="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-300 ${barColor}" style="width: ${pct}%"></div>
+            </div>
+          `;
+
+          btn.addEventListener('click', () => {
+            if (isRecording) return;
+            activeClassId = cls.id;
+            stopAudioPlayback();
+            renderAllUI();
+          });
+
+          els.classSelectorGrid.appendChild(btn);
+        });
+
+        // Perbarui Tips Kontekstual & Label Kelas Aktif
+        const activeCls = CLASSES.find((c) => c.id === activeClassId);
+        els.classTipTitle.textContent = activeCls.tipTitle;
+        els.classTipBody.textContent = activeCls.tipBody;
+        els.activeClassPill.textContent = activeCls.label;
+      }
+
+      function renderRecordingsList() {
+        const activeCls = CLASSES.find((c) => c.id === activeClassId);
+        const list = recordings[activeClassId];
+
+        els.listSectionTitle.textContent = `Rekaman Kelas ${activeCls.label} (${list.length})`;
+        els.classTargetBadge.textContent = `Target: ${list.length} / ${activeCls.target}`;
+
+        if (list.length === 0) {
+          els.recordingsList.innerHTML = `
+            <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-8 px-4 text-center space-y-1">
+              <p class="text-sm font-medium text-slate-600">Belum ada rekaman untuk kelas ${activeCls.label}</p>
+              <p class="text-xs text-slate-400">Tekan tombol "Rekam Sekarang" atau tekan Spasi untuk memulai.</p>
+            </div>
+          `;
+          return;
+        }
+
+        els.recordingsList.innerHTML = '';
+
+        // Tampilkan dari yang terbaru di atas agar mudah langsung dicek setelah merekam
+        for (let i = list.length - 1; i >= 0; i--) {
+          const clip = list[i];
+          const fileNumber = i + 1;
+          const filename = buildFilename(activeClassId, fileNumber);
+          const isQuiet = clip.rms < 0.01 && clip.peak < 0.035;
+          const volumePct = Math.min(100, Math.round(clip.rms * 350));
+
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 hover:border-slate-300 transition-colors';
+
+          const leftGroup = document.createElement('div');
+          leftGroup.className = 'flex items-center gap-3 min-w-0 flex-1';
+
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.setAttribute('data-play-uid', String(clip.uid));
+          playBtn.addEventListener('click', () => togglePlayClip(clip));
+
+          const infoDiv = document.createElement('div');
+          infoDiv.className = 'min-w-0 flex-1 space-y-1';
+
+          const warningBadgeHtml = isQuiet
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">Terlalu pelan / hening</span>`
+            : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Volume baik</span>`;
+
+          infoDiv.innerHTML = `
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs sm:text-sm font-mono font-medium text-slate-900 truncate">${filename}</span>
+              ${warningBadgeHtml}
+            </div>
+            <div class="flex items-center gap-2.5 text-[11px] text-slate-500">
+              <span>${clip.duration.toFixed(1)} dtk</span>
+              <span>•</span>
+              <span>16 kHz WAV</span>
+              <span>•</span>
+              <span class="inline-flex items-center gap-1.5">
+                RMS ${clip.rms.toFixed(3)}
+                <span class="hidden sm:inline-block w-14 h-1.5 rounded-full bg-slate-100 overflow-hidden align-middle">
+                  <span class="block h-full rounded-full ${isQuiet ? 'bg-amber-400' : 'bg-emerald-500'}" style="width: ${Math.max(6, volumePct)}%"></span>
+                </span>
+              </span>
+            </div>
+          `;
+
+          leftGroup.appendChild(playBtn);
+          leftGroup.appendChild(infoDiv);
+
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0';
+          deleteBtn.setAttribute('aria-label', `Hapus ${filename}`);
+          deleteBtn.title = 'Hapus rekaman ini';
+          deleteBtn.innerHTML = `
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          `;
+          deleteBtn.addEventListener('click', () => deleteClip(activeClassId, clip.uid));
+
+          row.appendChild(leftGroup);
+          row.appendChild(deleteBtn);
+          els.recordingsList.appendChild(row);
+        }
+
+        updatePlayButtonsUI();
+      }
+
+      function renderSummaryAndPreviews() {
+        const total = getTotalRecordingsCount();
+        const totalTarget = getTotalRecommendedTarget();
+
+        els.headerTotalBadge.textContent = `${total} rekaman`;
+        els.totalSummaryCount.textContent = `${total} / ${totalTarget}`;
+
+        els.headerDownloadBtn.disabled = total === 0;
+        els.downloadZipBtn.disabled = total === 0;
+        els.resetAllBtn.disabled = total === 0;
+        els.downloadZipLabel.textContent = total > 0
+          ? `Download Semua (.ZIP) — ${total} File WAV`
+          : 'Download Semua (.ZIP)';
+
+        const nextIndex = recordings[activeClassId].length + 1;
+        els.filenameFormatPreview.textContent = buildFilename(activeClassId, nextIndex);
+        els.nextFileLabel.textContent = buildFilename(activeClassId, nextIndex);
+        els.zipNamePreview.textContent = `dataset_${speakerName}.zip`;
+        els.zipStructurePreview.textContent = CLASSES.map(
+          (cls) => `${cls.id}/${speakerName}_${cls.id}_001.wav`
+        ).join('  •  ');
+
+        els.summaryGrid.innerHTML = '';
+        CLASSES.forEach((cls) => {
+          const count = recordings[cls.id].length;
+          const isComplete = count >= cls.target;
+          const card = document.createElement('div');
+          card.className = 'rounded-xl border border-slate-200 bg-white px-3 py-2 flex items-center justify-between gap-2';
+          card.innerHTML = `
+            <span class="text-xs font-medium text-slate-700 truncate">${cls.label}</span>
+            <span class="text-xs font-semibold font-mono ${isComplete ? 'text-emerald-600' : 'text-slate-900'}">${count}</span>
+          `;
+          els.summaryGrid.appendChild(card);
+        });
+      }
+
+      function renderAllUI() {
+        renderClassCards();
+        renderRecordingsList();
+        renderSummaryAndPreviews();
+        if (!isRecording) {
+          resetCountdownBar();
+          updateRecordingButtonUI();
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // 10. EVENT LISTENERS
+      // ------------------------------------------------------------------
+      els.closeErrorBtn.addEventListener('click', hideError);
+
+      els.speakerNameInput.addEventListener('input', (e) => {
+        speakerName = sanitizeSpeakerName(e.target.value);
+        renderSummaryAndPreviews();
+        renderRecordingsList();
+      });
+
+      els.speakerNameInput.addEventListener('blur', (e) => {
+        speakerName = sanitizeSpeakerName(e.target.value);
+        e.target.value = speakerName;
+        renderSummaryAndPreviews();
+        renderRecordingsList();
+      });
+
+      els.durationBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (isRecording) return;
+          selectedDuration = parseFloat(btn.getAttribute('data-duration')) || 1.0;
+
+          els.durationBtns.forEach((b) => {
+            const isSelected = b === btn;
+            if (isSelected) {
+              b.className = 'duration-btn flex flex-col items-start px-3.5 py-2 rounded-xl border text-left transition-all border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600';
+              const sub = b.querySelector('span:last-child');
+              if (sub) sub.className = 'text-[11px] text-blue-700';
+            } else {
+              b.className = 'duration-btn flex flex-col items-start px-3.5 py-2 rounded-xl border text-left transition-all border-slate-200 bg-white text-slate-700 hover:border-slate-300';
+              const sub = b.querySelector('span:last-child');
+              if (sub) sub.className = 'text-[11px] text-slate-500';
+            }
+          });
+
+          updateRecordingButtonUI();
+          resetCountdownBar();
+        });
+      });
+
+      els.micToggleBtn.addEventListener('click', async () => {
+        if (isRecording) return;
+        if (isMicActive) {
+          stopMicrophone();
+          showToast('Mikrofon dinonaktifkan.', 'info');
+        } else {
+          const ok = await initMicrophone();
+          if (ok) showToast('Mikrofon aktif! Siap merekam.', 'success');
+        }
+      });
+
+      els.recordBtn.addEventListener('click', () => {
+        startRecording();
+      });
+
+      // Shortcut Spasi untuk merekam cepat (abaikan jika fokus di input atau modal terbuka)
+      document.addEventListener('keydown', (e) => {
+        if (e.code !== 'Space' && e.key !== ' ') return;
+
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+        const isModalOpen = !els.resetModal.classList.contains('hidden');
+
+        if (isTyping || isModalOpen) return;
+
+        e.preventDefault();
+        if (!isRecording) {
+          startRecording();
+        }
+      });
+
+      els.downloadZipBtn.addEventListener('click', handleDownloadZip);
+      els.headerDownloadBtn.addEventListener('click', handleDownloadZip);
+
+      // Modal konfirmasi Reset Semua (tanpa window.confirm)
+      els.resetAllBtn.addEventListener('click', () => {
+        const total = getTotalRecordingsCount();
+        if (total === 0) return;
+        els.resetModalDesc.textContent = `Anda akan menghapus ${total} rekaman dari seluruh kelas. Pastikan Anda sudah menekan "Download Semua (.ZIP)" jika masih membutuhkannya.`;
+        els.resetModal.classList.remove('hidden');
+      });
+
+      els.cancelResetBtn.addEventListener('click', () => {
+        els.resetModal.classList.add('hidden');
+      });
+
+      els.resetModal.addEventListener('click', (e) => {
+        if (e.target === els.resetModal) {
+          els.resetModal.classList.add('hidden');
+        }
+      });
+
+      els.confirmResetBtn.addEventListener('click', () => {
+        els.resetModal.classList.add('hidden');
+        resetAllRecordings();
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('beforeunload', () => {
+        stopMicrophone();
+        stopAudioPlayback();
+      });
+
+      // Inisialisasi awal
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        renderAllUI();
+      });
+    })();
+  </script>
+</body>
+</html>
